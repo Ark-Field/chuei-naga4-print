@@ -170,7 +170,7 @@ def build_merged_pdf_bytes(customers: list[dict], font_name: str, offset_x: floa
     return buf.getvalue()
 
 
-st.title("✉️ 長4封筒 宛名印刷（＠pocket連携）")
+st.title("✉️ 長4封筒 宛名印刷（DB連携）")
 st.caption("用紙：長4封筒（90×205mm・縦使い・横書き）／ 敬称：御中 ／ フォント：NotoSansJP-Bold ／ 印字開始：上端から58mm")
 
 try:
@@ -186,7 +186,7 @@ with col_reload:
         fetch_customers.clear()
         st.rerun()
 with col_search:
-    keyword = st.text_input("🔍 得意先名・住所・郵便番号で絞り込み", placeholder="例：〇〇商事、市川市、272-")
+    keyword = st.text_input("🔍 得意先名・住所・郵便番号で絞り込み", placeholder="")
 
 try:
     all_customers = fetch_customers(base_url, api_key)
