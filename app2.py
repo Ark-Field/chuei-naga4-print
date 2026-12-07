@@ -3,6 +3,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+import pandas as pd
 import requests
 import streamlit as st
 from reportlab.lib.units import mm
@@ -119,7 +120,8 @@ def wrap_by_width(text: str, font_name: str, font_size: float, max_width: float)
 
 def draw_single_page(c: canvas.Canvas, customer: dict, font_name: str, offset_x: float, offset_y: float):
     x_left = MARGIN_X + (offset_x * mm)
-    y = PAGE_H - (18 * mm) + (offset_y * mm)
+    # 上端から 4cm（40mm）下げて印字開始（18mm + 40mm = 58mm）
+    y = PAGE_H - (58 * mm) + (offset_y * mm)
 
     zip_val = customer.get("郵便番号", "")
     pref = customer.get("都道府県", "")
@@ -169,7 +171,7 @@ def build_merged_pdf_bytes(customers: list[dict], font_name: str, offset_x: floa
 
 
 st.title("✉️ 長4封筒 宛名印刷（＠pocket連携）")
-st.caption("用紙：長4封筒（90×205mm・縦使い・横書き）／ 敬称：御中 ／ フォント：NotoSansJP-Bold")
+st.caption("用紙：長4封筒（90×205mm・縦使い・横書き）／ 敬称：御中 ／ フォント：NotoSansJP-Bold ／ 印字開始：上端から58mm")
 
 try:
     font_name = load_font()
@@ -213,8 +215,6 @@ for idx, c in enumerate(all_customers):
 if not filtered:
     st.info("該当する顧客データがありません。")
     st.stop()
-
-import pandas as pd
 
 table_df = pd.DataFrame(filtered)
 edited_df = st.data_editor(
