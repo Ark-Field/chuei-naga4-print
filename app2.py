@@ -12,7 +12,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 st.set_page_config(
-    page_title="長4封筒 宛名印刷（＠pocket連携）",
+    page_title="長4封筒 宛名印刷（DB連携）",
     layout="wide",
 )
 
