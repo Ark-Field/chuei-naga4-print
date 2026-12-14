@@ -12,15 +12,45 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 st.set_page_config(
-    page_title="長4封筒 宛名印刷（DB連携）",
+    page_title="封筒 宛名印刷（DB連携）",
     layout="wide",
 )
 
-# 長4封筒（縦使い・横書き）：横 90mm × 縦 205mm
-PAGE_W = 90 * mm
-PAGE_H = 205 * mm
-MARGIN_X = 8 * mm
-PRINTABLE_W = PAGE_W - (MARGIN_X * 2)  # 74mm
+# 封筒サイズ別の設定定義（縦使い・横書き）
+ENVELOPE_CONFIGS = {
+    "長4封筒（90×205mm）": {
+        "code": "choke4",
+        "short_name": "長4封筒",
+        "width_mm": 90.0,
+        "height_mm": 205.0,
+        "margin_x_mm": 8.0,
+        "top_offset_mm": 58.0,
+        "zip_max_pt": 11.0,
+        "zip_min_pt": 8.5,
+        "zip_gap_mm": 8.0,
+        "addr_pt": 9.5,
+        "addr_line_gap_mm": 4.6,
+        "addr_to_name_gap_mm": 6.0,
+        "name_max_pt": 13.0,
+        "name_min_pt": 8.5,
+    },
+    "長3封筒（120×235mm）": {
+        "code": "choke3",
+        "short_name": "長3封筒",
+        "width_mm": 120.0,
+        "height_mm": 235.0,
+        "margin_x_mm": 12.0,
+        "top_offset_mm": 68.0,
+        "zip_max_pt": 12.5,
+        "zip_min_pt": 9.5,
+        "zip_gap_mm": 9.5,
+        "addr_pt": 11.0,
+        "addr_line_gap_mm": 5.4,
+        "addr_to_name_gap_mm": 8.0,
+        "name_max_pt": 15.5,
+        "name_min_pt": 10.0,
+    },
+}
 
 FONT_NAME = "NotoSansJP-Bold"
 HONORIFIC = "御中"
@@ -118,10 +148,21 @@ def wrap_by_width(text: str, font_name: str, font_size: float, max_width: float)
     return lines
 
 
-def draw_single_page(c: canvas.Canvas, customer: dict, font_name: str, offset_x: float, offset_y: float):
-    x_left = MARGIN_X + (offset_x * mm)
-    # 上端から 4cm（40mm）下げて印字開始（18mm + 40mm = 58mm）
-    y = PAGE_H - (58 * mm) + (offset_y * mm)
+def draw_single_page(
+    c: canvas.Canvas,
+    customer: dict,
+    font_name: str,
+    env_cfg: dict,
+    offset_x: float,
+    offset_y: float,
+):
+    page_w = env_cfg["width_mm"] * mm
+    page_h = env_cfg["height_mm"] * mm
+    margin_x = env_cfg["margin_x_mm"] * mm
+    printable_w = page_w - (margin_x * 2)
+
+    x_left = margin_x + (offset_x * mm)
+    y = page_h - (env_cfg["top_offset_mm"] * mm) + (offset_y * mm)
 
     zip_val = customer.get("郵便番号", "")
     pref = customer.get("都道府県", "")
@@ -132,46 +173,78 @@ def draw_single_page(c: canvas.Canvas, customer: dict, font_name: str, offset_x:
     # 1. 郵便番号（field-6）
     if zip_val:
         zip_text = f"〒{zip_val}"
-        zip_size = fit_font_size(zip_text, font_name, PRINTABLE_W, max_size=11.0, min_size=8.5)
+        zip_size = fit_font_size(
+            zip_text,
+            font_name,
+            printable_w,
+            max_size=env_cfg["zip_max_pt"],
+            min_size=env_cfg["zip_min_pt"],
+        )
         c.setFont(font_name, zip_size)
         c.drawString(x_left, y, zip_text)
-        y -= 8 * mm
+        y -= env_cfg["zip_gap_mm"] * mm
 
     # 2. 住所（field-5 + field-7、および field-8）
     main_addr = f"{pref}{addr1}"
-    addr_font_size = 9.5
+    addr_font_size = env_cfg["addr_pt"]
     c.setFont(font_name, addr_font_size)
 
     for raw_line in [main_addr, addr2]:
-        for line in wrap_by_width(raw_line, font_name, addr_font_size, PRINTABLE_W):
+        for line in wrap_by_width(raw_line, font_name, addr_font_size, printable_w):
             c.drawString(x_left, y, line)
-            y -= 4.6 * mm
+            y -= env_cfg["addr_line_gap_mm"] * mm
 
-    y -= 6 * mm
+    y -= env_cfg["addr_to_name_gap_mm"] * mm
 
     # 3. 宛名（field-3 ＋ 御中）
     if name_val:
         recipient = f"{name_val} {HONORIFIC}"
-        rec_size = fit_font_size(recipient, font_name, PRINTABLE_W, max_size=13.0, min_size=8.5)
+        rec_size = fit_font_size(
+            recipient,
+            font_name,
+            printable_w,
+            max_size=env_cfg["name_max_pt"],
+            min_size=env_cfg["name_min_pt"],
+        )
         c.setFont(font_name, rec_size)
-        for line in wrap_by_width(recipient, font_name, rec_size, PRINTABLE_W):
+        for line in wrap_by_width(recipient, font_name, rec_size, printable_w):
             c.drawString(x_left, y, line)
             y -= (rec_size * 0.52) * mm
 
 
-def build_merged_pdf_bytes(customers: list[dict], font_name: str, offset_x: float, offset_y: float) -> bytes:
+def build_merged_pdf_bytes(
+    customers: list[dict],
+    font_name: str,
+    env_cfg: dict,
+    offset_x: float,
+    offset_y: float,
+) -> bytes:
+    page_w = env_cfg["width_mm"] * mm
+    page_h = env_cfg["height_mm"] * mm
     buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=(PAGE_W, PAGE_H))
+    c = canvas.Canvas(buf, pagesize=(page_w, page_h))
     for cust in customers:
-        draw_single_page(c, cust, font_name, offset_x, offset_y)
+        draw_single_page(c, cust, font_name, env_cfg, offset_x, offset_y)
         c.showPage()
     c.save()
     buf.seek(0)
     return buf.getvalue()
 
 
-st.title("✉️ 長4封筒 宛名印刷（DB連携）")
-st.caption("用紙：長4封筒（90×205mm・縦使い・横書き）／ 敬称：御中 ／ フォント：NotoSansJP-Bold ／ 印字開始：上端から58mm")
+st.title("✉️ 封筒 宛名印刷（DB連携）")
+
+# 封筒サイズの選択UI
+selected_env_label = st.radio(
+    "📄 封筒サイズを選択",
+    options=list(ENVELOPE_CONFIGS.keys()),
+    horizontal=True,
+)
+env_cfg = ENVELOPE_CONFIGS[selected_env_label]
+
+st.caption(
+    f"用紙：{selected_env_label}・縦使い・横書き ／ 敬称：{HONORIFIC} ／ フォント：{FONT_NAME} ／ "
+    f"印字開始：上端から{int(env_cfg['top_offset_mm'])}mm（左右余白{int(env_cfg['margin_x_mm'])}mm）"
+)
 
 try:
     font_name = load_font()
@@ -235,15 +308,16 @@ selected_customers = [all_customers[filtered[i]["_idx"]] for i in selected_indic
 st.write(f"選択中：**{len(selected_customers)} 件**")
 
 if selected_customers:
-    pdf_bytes = build_merged_pdf_bytes(selected_customers, font_name, offset_x, offset_y)
+    pdf_bytes = build_merged_pdf_bytes(selected_customers, font_name, env_cfg, offset_x, offset_y)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    prefix = env_cfg["code"]
     fname = (
-        f"choke4_{selected_customers[0]['得意先正式名称'] or 'atena'}_{stamp}.pdf"
+        f"{prefix}_{selected_customers[0]['得意先正式名称'] or 'atena'}_{stamp}.pdf"
         if len(selected_customers) == 1
-        else f"choke4_{len(selected_customers)}件まとめ_{stamp}.pdf"
+        else f"{prefix}_{len(selected_customers)}件まとめ_{stamp}.pdf"
     )
     st.download_button(
-        label=f"📥 長4封筒PDFをダウンロード（{len(selected_customers)}件）",
+        label=f"📥 {env_cfg['short_name']}PDFをダウンロード（{len(selected_customers)}件）",
         data=pdf_bytes,
         file_name=fname,
         mime="application/pdf",
